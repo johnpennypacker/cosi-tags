@@ -54,6 +54,7 @@ function cosi_tags_network_settings_save() {
 
 	update_site_option( 'cosi_tags_id', cosi_tags_sanitize_ids( isset( $_POST['cosi_tags_id'] ) ? wp_unslash( $_POST['cosi_tags_id'] ) : '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- cosi_tags_sanitize_ids() validates each ID against the GTM-XXXX pattern.
 	update_site_option( 'cosi_tags_defer', cosi_tags_sanitize_checkbox( isset( $_POST['cosi_tags_defer'] ) ? wp_unslash( $_POST['cosi_tags_defer'] ) : FALSE ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- cosi_tags_sanitize_checkbox() casts the value to a boolean.
+	cosi_tags_save_load_params( isset( $_POST['cosi_tags_load_params'] ) ? wp_unslash( $_POST['cosi_tags_load_params'] ) : '', 'network' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- cosi_tags_parse_load_params() keeps only letters, digits, _ - . and a trailing *.
 	update_site_option( 'cosi_tags_prevent_overrides', cosi_tags_sanitize_checkbox( isset( $_POST['cosi_tags_prevent_overrides'] ) ? wp_unslash( $_POST['cosi_tags_prevent_overrides'] ) : FALSE ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- cosi_tags_sanitize_checkbox() casts the value to a boolean.
 
 	wp_safe_redirect( add_query_arg(
@@ -74,6 +75,7 @@ function cosi_tags_network_settings_page() {
 		return;
 	}
 
+	cosi_tags_enqueue_admin_assets();
 ?>
 <div class="wrap">
 <h1>Così Tags network settings</h1>
@@ -101,7 +103,13 @@ function cosi_tags_network_settings_page() {
 					<input type="checkbox" aria-describedby="cosi-tags-defer-desc" name="cosi_tags_defer" id="cosi-tags-defer" value="1" <?php checked( get_site_option( 'cosi_tags_defer', FALSE ) ); ?>>
 					Load Google Tag Manager after the user interacts with the page.
 				</label>
-				<p class="description" id="cosi-tags-defer-desc">Improves page speed by filtering out bots and bounce traffic — your pageview and session counts may drop as a result.</p>
+				<p class="description" id="cosi-tags-defer-desc">Improves page speed by waiting to load GTM until after the visitor interacts with the page. This allows the page to load first, but your pageview and session counts may drop as a result, this setting filters out bounces and bots. Visitors who have interacted on an earlier page get it as soon as each later page has loaded.</p>
+			</td>
+		</tr>
+		<tr class="<?php echo esc_attr( cosi_tags_load_params_row_class( get_site_option( 'cosi_tags_defer', FALSE ) ) ); ?>">
+			<th scope="row"><label for="cosi-tags-load-params">Load on arrival</label></th>
+			<td>
+				<?php cosi_tags_load_params_textarea( cosi_tags_load_params_from_option( get_site_option( 'cosi_tags_load_params', NULL ) ) ); ?>
 			</td>
 		</tr>
 		<tr>
