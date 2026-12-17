@@ -1,9 +1,9 @@
 === Così Tags ===
 Contributors: johnpenn
-Donate link: https://pennypacker.net
+Donate link: https://cosidigital.com
 Tags: google tag manager, gtm, tag manager, analytics, tracking
 Requires at least: 5.2
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.0
 Stable tag: 1.1
 License: GPLv3
@@ -84,28 +84,17 @@ Probably. It'll filter out bots and bounces which may lead to a drop in recorded
 
 = What's "Load on arrival"? =
 
-When loading is deferred, a page whose address includes one of the listed URL parameters loads GTM as soon as the page has loaded, without waiting for an interaction. That way campaign details (like `utm_source`) and ad click IDs (like `gclid`) reach your analytics and ad platforms before the visitor moves on and the parameters leave the address bar.
+When loading is deferred, a page whose address includes one of the listed URL parameters loads GTM as soon as the page has loaded, without waiting for an interaction. That way campaign details (like `utm_source`) and ad click IDs (like `gclid`) are captured more quickly.
 
 The built-in list covers campaign tags (`utm_*`), the click IDs of Google, Microsoft, Meta, TikTok, LinkedIn and Reddit ads, Google's cross-domain linker (`_gl`), Google Tag Manager's preview mode (`gtm_debug`), and the testing switches `cosi-tags` and `sgtm`.
 
-Enter one parameter per line. End a name with `*` to match every parameter that starts with it: `utm_*` covers `utm_source`, `utm_medium` and the rest. Leave out parameters that ordinary pages use, such as `s` or `page`, or those pages lose the speed benefit. Clear the box to turn this off, or use "Restore the built-in list" to go back to the defaults. A site that keeps the built-in list picks up additions to it in future updates.
-
-The setting only appears while "Defer loading" is checked.
-
 = Does defer loading store anything in the visitor's browser? =
 
-Yes: after the first interaction, it saves `cosiTagsEngaged` in the browser's local storage, so later pages can load GTM without waiting for another interaction. It holds only the value `1`, and the plugin never sends it anywhere. You may want to mention it in your privacy or cookie notice.
+Yes: after the first interaction, it saves `cosiTagsEngaged` in the browser's local storage, so later pages can load GTM without waiting for another interaction. It holds only the value `1`, and the plugin never sends it anywhere.
 
 = Can I override defer settings on an ad hoc basis? =
 
-Yes, add `cosi-tags=nodefer` to the URL's query string (any value works, as does the older `sgtm=nodefer`) and GTM loads as soon as the page has loaded, regardless of what the user does. You can add your own parameters to the "Load on arrival" setting.
-
-= Can developers change this behavior in code? =
-
-Yes, with two filters:
-
-* `cosi_tags_load_params` adjusts the "Load on arrival" list after the saved setting is applied. Return an empty array to turn it off.
-* `cosi_tags_engaged_early_load` returns `false` to stop remembering visitors, so every page waits for an interaction.
+Yes, add `cosi-tags=nodefer` to the URL's query string and GTM loads as soon as the page has loaded, regardless of what the user does. You can add your own parameters to the "Load on arrival" setting.
 
 = Can I load multiple GTM containers? =
 
@@ -133,6 +122,9 @@ No. Tag Manager is loaded on the front end of the website only.
 * New "Load on arrival" setting allows admins to edit the list of URL query string parameters. It appears when "Defer loading" is checked.
 * `cosi-tags=nodefer` and `sgtm=nodefer` are now part of the "Load on arrival" list. Any value works, and GTM loads when the browser is idle after the page loads (within two seconds) rather than right at the load event.
 * New filters: `cosi_tags_load_params` and `cosi_tags_engaged_early_load`.
+
+= 1.0.2 =
+* Tested with WordPress 7.2.
 
 = 1.0.1 =
 * Tested with WordPress 7.1.4.

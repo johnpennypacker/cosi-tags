@@ -4,8 +4,8 @@ Plugin Name: Così Tags
 Plugin URI: 
 Description: A simple Google Tag Manager code inserter
 Version: 1.1
-Author: John Pennypacker
-Author URI: https://pennypacker.net
+Author: Così Digital
+Author URI: https://cosidigital.com
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 Text Domain: cosi-tags
