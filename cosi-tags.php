@@ -3,7 +3,7 @@
 Plugin Name: Così Tags
 Plugin URI: 
 Description: A simple Google Tag Manager code inserter
-Version: 1.1
+Version: 1.1.0
 Author: Così Digital
 Author URI: https://cosidigital.com
 License: GPLv3
