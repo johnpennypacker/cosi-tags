@@ -185,147 +185,152 @@ function cosi_tags_save_load_params( $raw, $scope = 'site' ) {
  * this is a close as you can get.
  */
 function cosi_tags_head() {
-	$ids   = cosi_tags_get_ids();
-	$defer = cosi_tags_get_defer();
+	$ids = cosi_tags_get_ids();
 
 	if ( empty( $ids ) ) {
 		return;
 	}
 
-	// Build one init call per container so multiple IDs all load.
+	// One initGTM() call per container, so multiple IDs all load.
 	$init_calls = '';
 	foreach ( $ids as $id ) {
-		$init_calls .= ' initGTM( window, document, "script", "dataLayer", "' . esc_js( $id ) . '" );' . "\n";
+		$init_calls .= '	initGTM( window, document, "script", "dataLayer", "' . esc_js( $id ) . '" );' . "\n";
 	}
 
-	echo '<!-- Così Tags -->
-<script>
-	// this is the guts of the default anonymous function from the Googz.
-	function initGTM( w, d, s, l, i ) {
-		w[l] = w[l] || [];
-		w[l].push({ "gtm.start": new Date().getTime(), event: "gtm.js" });
-		var f = d.getElementsByTagName(s)[0],
-			j = d.createElement(s),
-			dl = l != "dataLayer" ? "&l=" + l : "";
-		j.defer = true;
-		j.src = "https://www.googletagmanager.com/gtm.js?id=" + i + dl;
-		f.parentNode.insertBefore( j, f );
-	}
+	// Everything runs inside one function, so none of its names can clash with the page's own scripts.
+	// initGTM() is the body of Google's standard snippet; defer keeps gtm.js from holding up the page.
+	$js = '(function() {
+function initGTM( w, d, s, l, i ) {
+	w[l] = w[l] || [];
+	w[l].push( { "gtm.start": new Date().getTime(), event: "gtm.js" } );
+	var f = d.getElementsByTagName( s )[0],
+		j = d.createElement( s ),
+		dl = l != "dataLayer" ? "&l=" + l : "";
+	j.defer = true;
+	j.src = "https://www.googletagmanager.com/gtm.js?id=" + i + dl;
+	f.parentNode.insertBefore( j, f );
+}
 ';
-
-	$output = "\n%s"; // default value calls initGTM immediately.
-	if ( $defer ) {
-		/**
-		 * Whether a visitor who has interacted on an earlier page gets GTM as soon as
-		 * the page is loaded and idle, instead of waiting for a new interaction.
-		 * Lab tools (Lighthouse, PageSpeed Insights) start with empty storage and never
-		 * interact, so they always see the deferred behaviour.
-		 *
-		 * @param bool $early Default TRUE.
-		 */
-		$early = (bool) apply_filters( 'cosi_tags_engaged_early_load', TRUE );
-
-		// URL parameters that load GTM as soon as the page has loaded (campaign tags, ad click IDs, testing switches).
-		// JSON_HEX_* keeps the list safe inside a <script>; %% because the template goes through sprintf().
-		$load_params_json = str_replace( '%', '%%', wp_json_encode( cosi_tags_get_load_params(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) );
-
-		// Note: this template goes through sprintf(), so it must not contain a percent sign.
-		$output = '
-// based on code from Monmouth, it works great.
-window.addEventListener("loadTracking", function(event) {%s}, false);
-
-const loadTracking = new Event( "loadTracking" );
-const triggerEvents = [
-	"keydown", "mousedown", "mousemove", "touchmove", "touchstart", "touchend", "wheel", "visibilitychange"
-];
-let trackingLoaded = false;
-
-// load tracking exactly once, however many triggers fire
-function loadTrackingNow() {
-	if ( trackingLoaded ) {
-		return;
+	if ( cosi_tags_get_defer() ) {
+		$js .= cosi_tags_deferred_loader( $init_calls );
+	} else {
+		// Not deferred: load right away, like Google's own snippet.
+		$js .= preg_replace( '/^\t/m', '', $init_calls );
 	}
-	trackingLoaded = true;
-	// remove listeners for future loadTracking events
-	triggerEvents.forEach( event => document.removeEventListener( event, triggerTrackingScriptLoad, false ) );
-	// fire loadTracking event
-	window.dispatchEvent( loadTracking );
-}
+	$js .= '})();';
 
-function triggerTrackingScriptLoad() {
-	loadTrackingNow();
-}
-
-// Parse the query string from the URL
-const trackingURLParams = new URLSearchParams( window.location.search );
-
-// by default, tracking waits for the first interaction
-triggerEvents.forEach( event => document.addEventListener( event, triggerTrackingScriptLoad, {
-	passive: true
-}));
-
-// ...but loads once the page is loaded and idle for a returning visitor or a URL with a listed parameter
-{
-	// someone who interacted on an earlier page gets tracking once this page is loaded and idle
-	const rememberEngagement = ' . ( $early ? 'true' : 'false' ) . ';
-	let engagedVisitor = false;
-	if ( rememberEngagement ) {
-		try {
-			engagedVisitor = "1" === localStorage.getItem( "cosiTagsEngaged" );
-		} catch ( e ) {}
-		if ( ! engagedVisitor ) {
-			// the first real interaction marks this browser as a person, for its later pages
-			const markEngaged = function() {
-				try {
-					localStorage.setItem( "cosiTagsEngaged", "1" );
-				} catch ( e ) {}
-				triggerEvents.forEach( event => document.removeEventListener( event, markEngaged, false ) );
-			};
-			triggerEvents.forEach( event => document.addEventListener( event, markEngaged, {
-				passive: true
-			}));
-		}
-	}
-
-	// a listed URL parameter (campaign tag, ad click ID, testing switch) gets tracking once this page
-	// is loaded and idle, so campaign details are recorded before the visitor moves on and they
-	// leave the URL (this does not mark the visitor engaged)
-	const loadParams = ' . $load_params_json . ';
-	let paramVisit = false;
-	trackingURLParams.forEach( function( value, key ) {
-		key = key.toLowerCase();
-		loadParams.forEach( function( param ) {
-			if ( "*" === param.slice( -1 ) ? 0 === key.indexOf( param.slice( 0, -1 ) ) : key === param ) {
-				paramVisit = true;
-			}
-		});
-	});
-
-	if ( engagedVisitor || paramVisit ) {
-		// Safari has no requestIdleCallback: load right after the load event there
-		const whenIdle = window.requestIdleCallback || function( callback ) {
-			return setTimeout( callback, 1 );
-		};
-		const loadWhenIdle = function() {
-			whenIdle( loadTrackingNow, { timeout: 2000 } );
-		};
-		if ( "complete" === document.readyState ) {
-			loadWhenIdle();
-		} else {
-			window.addEventListener( "load", loadWhenIdle );
-		}
-	}
-}
-		';
-	}
-	echo sprintf( $output, $init_calls ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each interpolated ID was already run through esc_js() when $init_calls was built above.
-
-	echo '</script>
-<!-- End Così Tags -->
-';
-
+	echo "<!-- Così Tags -->\n<script>\n" . $js . "\n</script>\n<!-- End Così Tags -->\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each ID went through esc_js() and the parameter list through wp_json_encode() with the JSON_HEX_* flags.
 }
 add_action( 'wp_head', 'cosi_tags_head', 0 );
+
+/**
+ * The JavaScript that holds GTM back until a person shows up. The comments live here,
+ * in PHP, so the page gets only the code.
+ *
+ * @param string $init_calls The initGTM() calls, one per container.
+ * @return string
+ */
+function cosi_tags_deferred_loader( $init_calls ) {
+	// Interactions that show a person is here; the first one loads the tags.
+	$js = '// based on code from Monmouth, it works great.
+var triggerEvents = [ "keydown", "mousedown", "mousemove", "touchmove", "touchstart", "touchend", "wheel", "visibilitychange" ];
+var tagsLoaded = false;
+';
+
+	// Load the tags exactly once, however many triggers fire, then stop listening.
+	$js .= 'function loadTags() {
+	if ( tagsLoaded ) {
+		return;
+	}
+	tagsLoaded = true;
+	triggerEvents.forEach( function( event ) {
+		document.removeEventListener( event, loadTags, false );
+	} );
+' . $init_calls . '}
+';
+
+	// By default, the tags wait for the first interaction.
+	$js .= 'triggerEvents.forEach( function( event ) {
+	document.addEventListener( event, loadTags, { passive: true } );
+} );
+';
+
+	/**
+	 * Whether a visitor who has interacted on an earlier page gets GTM as soon as
+	 * the page is loaded and idle, instead of waiting for a new interaction.
+	 * Lab tools (Lighthouse, PageSpeed Insights) start with empty storage and never
+	 * interact, so they always see the deferred behaviour.
+	 *
+	 * @param bool $early Default TRUE.
+	 */
+	$early       = (bool) apply_filters( 'cosi_tags_engaged_early_load', TRUE );
+	$load_params = cosi_tags_get_load_params();
+	$conditions  = array();
+
+	if ( $early ) {
+		// Someone who interacted on an earlier page gets the tags once this page is loaded and idle.
+		// Otherwise the first real interaction marks this browser as a person, for its later pages.
+		$js .= 'var engaged = false;
+try {
+	engaged = "1" === localStorage.getItem( "cosiTagsEngaged" );
+} catch ( e ) {}
+if ( ! engaged ) {
+	var markEngaged = function() {
+		try {
+			localStorage.setItem( "cosiTagsEngaged", "1" );
+		} catch ( e ) {}
+		triggerEvents.forEach( function( event ) {
+			document.removeEventListener( event, markEngaged, false );
+		} );
+	};
+	triggerEvents.forEach( function( event ) {
+		document.addEventListener( event, markEngaged, { passive: true } );
+	} );
+}
+';
+		$conditions[] = 'engaged';
+	}
+
+	if ( $load_params ) {
+		// A listed URL parameter (campaign tag, ad click ID, testing switch) gets the tags once this page
+		// is loaded and idle, so campaign details are recorded before the visitor moves on and they leave
+		// the URL. This doesn't mark the visitor engaged. Names compare without case; a trailing * matches
+		// the start of a name. JSON_HEX_* keeps the list safe inside a <script>.
+		$js .= 'var loadParams = ' . wp_json_encode( $load_params, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) . ';
+var listedParam = false;
+new URLSearchParams( window.location.search ).forEach( function( value, key ) {
+	key = key.toLowerCase();
+	loadParams.forEach( function( param ) {
+		if ( "*" === param.slice( -1 ) ? 0 === key.indexOf( param.slice( 0, -1 ) ) : key === param ) {
+			listedParam = true;
+		}
+	} );
+} );
+';
+		$conditions[] = 'listedParam';
+	}
+
+	if ( $conditions ) {
+		// Load once the page is loaded and the browser is idle (at most two seconds later).
+		// Safari has no requestIdleCallback, so there it loads right after the load event.
+		$js .= 'if ( ' . implode( ' || ', $conditions ) . ' ) {
+	var whenIdle = window.requestIdleCallback || function( callback ) {
+		return setTimeout( callback, 1 );
+	};
+	var loadWhenIdle = function() {
+		whenIdle( loadTags, { timeout: 2000 } );
+	};
+	if ( "complete" === document.readyState ) {
+		loadWhenIdle();
+	} else {
+		window.addEventListener( "load", loadWhenIdle );
+	}
+}
+';
+	}
+
+	return $js;
+}
 
 /**
  * Adds the non-js version of the GTM code to the <body>. 

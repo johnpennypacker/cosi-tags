@@ -128,12 +128,11 @@ No. Tag Manager is loaded on the front end of the website only.
 == Changelog ==
 
 = 1.1 =
-* Deferred loading now loads GTM as soon as the page has loaded, without waiting for an interaction, for visitors who interacted on an earlier page. On phones and tablets this keeps GTM's start-up work away from the visitor's taps.
+* For visitors who interacted on an earlier page, deferred loading now loads GTM as soon as the page has loaded, without waiting for an interaction. On phones and tablets this keeps GTM's start-up work away from the visitor's taps.
 * Deferred loading now records campaign and ad visits: pages whose address includes a campaign tag or ad click ID (`utm_*`, `gclid`, `fbclid` and others) load GTM as soon as the page has loaded, even if the visitor leaves without interacting.
-* New "Load on arrival" setting to edit that list of URL parameters, on the site, network and site-override settings screens. It appears while "Defer loading" is checked.
+* New "Load on arrival" setting allows admins to edit the list of URL query string parameters. It appears when "Defer loading" is checked.
 * `cosi-tags=nodefer` and `sgtm=nodefer` are now part of the "Load on arrival" list. Any value works, and GTM loads when the browser is idle after the page loads (within two seconds) rather than right at the load event.
 * New filters: `cosi_tags_load_params` and `cosi_tags_engaged_early_load`.
-* Page speed tools still see the fully deferred page. Recorded pageviews may rise slightly, since campaign visits and returning visitors are now counted even without an interaction.
 
 = 1.0.1 =
 * Tested with WordPress 7.1.4.
