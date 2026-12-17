@@ -65,6 +65,17 @@ function cosi_tags_settings_init() {
 		)
 	);
 
+	register_setting(
+		'cosi_tags_settings', // option group
+		'cosi_tags_load_params', // option name
+		array(
+			'sanitize_callback' => 'cosi_tags_sanitize_load_params',
+			'show_in_rest' => FALSE,
+			'type' => 'string'
+			// no default: a missing option means "use the built-in list"
+		)
+	);
+
 	add_settings_section(
 		'cosi_tags_settings_section', // section id
 		'', // title (none — the page <h1> is enough)
@@ -88,8 +99,39 @@ function cosi_tags_settings_init() {
 		'cosi_tags_settings', // page slug
 		'cosi_tags_settings_section' // section id
 	);
+
+	add_settings_field(
+		'cosi_tags_load_params', // field id
+		'Load on arrival', // label (rendered in the <th>)
+		'cosi_tags_field_load_params', // render callback
+		'cosi_tags_settings', // page slug
+		'cosi_tags_settings_section', // section id
+		array(
+			'label_for' => 'cosi-tags-load-params',
+			// only relevant while loading is deferred; admin.js shows and hides it with the checkbox
+			'class'     => cosi_tags_load_params_row_class( get_option( 'cosi_tags_defer', FALSE ) ),
+		)
+	);
 }
 add_action( 'admin_init', 'cosi_tags_settings_init' );
+
+
+/**
+ * Keep a list equal to the built-in one out of the database, so sites that never
+ * customized it pick up future changes to the built-in list. Runs after options.php
+ * (or any other code) writes the option.
+ *
+ * @param mixed $old_value Unused.
+ * @param mixed $value
+ */
+function cosi_tags_forget_default_load_params( $old_value, $value = NULL ) {
+	// add_option_{$option} passes ( $option, $value ); update_option_{$option} passes ( $old_value, $value, $option )
+	if ( cosi_tags_is_default_load_params( cosi_tags_parse_load_params( $value ) ) ) {
+		delete_option( 'cosi_tags_load_params' );
+	}
+}
+add_action( 'add_option_cosi_tags_load_params', 'cosi_tags_forget_default_load_params', 10, 2 );
+add_action( 'update_option_cosi_tags_load_params', 'cosi_tags_forget_default_load_params', 10, 2 );
 
 
 /**
@@ -127,6 +169,69 @@ function cosi_tags_sanitize_ids( $value ) {
 
 
 /**
+ * The CSS class for the "Load on arrival" table row: hidden while loading isn't deferred.
+ * The textarea still submits while hidden, so unchecking Defer loading keeps the list.
+ *
+ * @param bool $defer Whether Defer loading is on.
+ * @return string
+ */
+function cosi_tags_load_params_row_class( $defer ) {
+	return 'cosi-tags-load-params-row' . ( $defer ? '' : ' hidden' );
+}
+
+
+/**
+ * Sanitize the "Load on arrival" list into one clean parameter name per line.
+ *
+ * @param string $value
+ * @return string
+ */
+function cosi_tags_sanitize_load_params( $value ) {
+	return implode( "\n", cosi_tags_parse_load_params( $value ) );
+}
+
+
+/**
+ * Print the "Load on arrival" textarea, shared by the site, network and override screens.
+ *
+ * @param string[] $params The list to show.
+ * @param string   $note   Extra HTML for the end of the description (already escaped).
+ */
+function cosi_tags_load_params_textarea( $params, $note = '' ) {
+	$defaults = implode( "\n", cosi_tags_default_load_params() );
+	?>
+	<textarea class="regular-text code" rows="8" aria-describedby="cosi-tags-load-params-desc" name="cosi_tags_load_params" id="cosi-tags-load-params" spellcheck="false" autocapitalize="off"><?php echo esc_textarea( implode( "\n", $params ) ); ?></textarea>
+	<p><button type="button" class="button-link" id="cosi-tags-load-params-reset" data-defaults="<?php echo esc_attr( $defaults ); ?>" hidden>Restore the built-in list</button></p>
+	<p class="description" id="cosi-tags-load-params-desc">When loading is deferred, a page whose address includes one of these URL parameters loads Google Tag Manager as soon as the page has loaded, without waiting for an interaction. The end result is that campaign tags and ad click IDs are recorded more accurately. Enter one parameter per line; you can use * as a wild card match at the end of a name. Tip: leave out common WordPress parameters like <strong>s</strong> or <strong>page</strong>. Empty the box and save to turn this off.<?php echo $note; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- callers pass escaped HTML. ?></p>
+	<?php
+}
+
+
+/**
+ * A short, read-only rendering of a list, for "Network default" notes and the locked view.
+ *
+ * @param string|false|null $stored The raw option value.
+ * @return string Escaped HTML.
+ */
+function cosi_tags_load_params_summary( $stored ) {
+	if ( NULL === $stored || FALSE === $stored ) {
+		return 'the built-in list';
+	}
+	$params = cosi_tags_parse_load_params( $stored );
+	return $params ? '<code>' . esc_html( implode( ', ', $params ) ) . '</code>' : 'none (off)';
+}
+
+
+/**
+ * Enqueue the settings screen script and styles.
+ */
+function cosi_tags_enqueue_admin_assets() {
+	wp_enqueue_script( 'cosi_tags_admin', COSITAGS_URL . 'assets/admin.js',  [], COSITAGS_VERSION, TRUE );
+	wp_enqueue_style(  'cosi_tags_admin', COSITAGS_URL . 'assets/admin.css', [], COSITAGS_VERSION );
+}
+
+
+/**
  * Render the Container ID field (Settings API callback, standalone installs).
  */
 function cosi_tags_field_id() {
@@ -146,8 +251,16 @@ function cosi_tags_field_defer() {
 		<input type="checkbox" aria-describedby="cosi-tags-defer-desc" name="cosi_tags_defer" id="cosi-tags-defer" value="1" <?php checked( get_option( 'cosi_tags_defer', FALSE ) ); ?>>
 		Load Google Tag Manager after the user interacts with the page.
 	</label>
-	<p class="description" id="cosi-tags-defer-desc">Improves page speed by filtering out bots and bounce traffic — your pageview and session counts may drop as a result.</p>
+	<p class="description" id="cosi-tags-defer-desc">Improves page speed by waiting to load GTM until after the visitor interacts with the page. This allows the page to load first, but your pageview and session counts may drop as a result, this setting filters out bounces and bots. Visitors who have interacted on an earlier page get it as soon as each later page has loaded.</p>
 	<?php
+}
+
+
+/**
+ * Render the Load on arrival field (Settings API callback, standalone installs).
+ */
+function cosi_tags_field_load_params() {
+	cosi_tags_load_params_textarea( cosi_tags_load_params_from_option( get_option( 'cosi_tags_load_params', NULL ) ) );
 }
 
 
@@ -181,6 +294,7 @@ function cosi_tags_settings_page() {
  * Per-site settings on a standalone (non-multisite) install: just the fields.
  */
 function cosi_tags_settings_page_standalone() {
+	cosi_tags_enqueue_admin_assets();
 ?>
 <div class="wrap">
 <h1>Così Tags settings</h1>
@@ -214,11 +328,13 @@ function cosi_tags_settings_page_network_member() {
 			update_option( 'cosi_tags_override', TRUE );
 			update_option( 'cosi_tags_id', cosi_tags_sanitize_ids( isset( $_POST['cosi_tags_id'] ) ? wp_unslash( $_POST['cosi_tags_id'] ) : '' ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- cosi_tags_sanitize_ids() validates each ID against the GTM-XXXX pattern.
 			update_option( 'cosi_tags_defer', cosi_tags_sanitize_checkbox( isset( $_POST['cosi_tags_defer'] ) ? wp_unslash( $_POST['cosi_tags_defer'] ) : FALSE ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- cosi_tags_sanitize_checkbox() casts the value to a boolean.
+			cosi_tags_save_load_params( isset( $_POST['cosi_tags_load_params'] ) ? wp_unslash( $_POST['cosi_tags_load_params'] ) : '', 'site' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- cosi_tags_parse_load_params() keeps only letters, digits, _ - . and a trailing *.
 		} else {
 			// Stop overriding: fall back to the network by removing the site values.
 			delete_option( 'cosi_tags_override' );
 			delete_option( 'cosi_tags_id' );
 			delete_option( 'cosi_tags_defer' );
+			delete_option( 'cosi_tags_load_params' );
 		}
 		echo '<div id="setting-message" class="updated notice is-dismissible"><p><strong>Settings saved.</strong></p></div>';
 	}
@@ -227,8 +343,7 @@ function cosi_tags_settings_page_network_member() {
 	$net_id     = get_site_option( 'cosi_tags_id', '' );
 	$net_defer  = get_site_option( 'cosi_tags_defer', FALSE );
 
-	wp_enqueue_script( 'cosi_tags_admin', COSITAGS_URL . 'assets/admin.js',  [], COSITAGS_VERSION, FALSE );
-	wp_enqueue_style(  'cosi_tags_admin', COSITAGS_URL . 'assets/admin.css', [], COSITAGS_VERSION );
+	cosi_tags_enqueue_admin_assets();
 
 ?>
 <div class="wrap">
@@ -260,7 +375,13 @@ function cosi_tags_settings_page_network_member() {
 						<input type="checkbox" aria-describedby="cosi-tags-defer-desc" name="cosi_tags_defer" id="cosi-tags-defer" value="1" <?php checked( get_option( 'cosi_tags_defer', FALSE ) ); ?>>
 						Load Google Tag Manager after the user interacts with the page.
 					</label>
-					<p class="description" id="cosi-tags-defer-desc">Improves page speed by filtering out bots and bounce traffic — your pageview and session counts may drop as a result.<br>Network default: <code><?php echo $net_defer ? 'On' : 'Off'; ?></code></p>
+					<p class="description" id="cosi-tags-defer-desc">Improves page speed by filtering out bots and bounce traffic — your pageview and session counts may drop as a result. Visitors who have interacted on an earlier page get it as soon as each later page has loaded.<br>Network default: <code><?php echo $net_defer ? 'On' : 'Off'; ?></code></p>
+				</td>
+			</tr>
+			<tr class="<?php echo esc_attr( cosi_tags_load_params_row_class( get_option( 'cosi_tags_defer', FALSE ) ) ); ?>">
+				<th scope="row"><label for="cosi-tags-load-params">Load on arrival</label></th>
+				<td>
+					<?php cosi_tags_load_params_textarea( cosi_tags_load_params_from_option( get_option( 'cosi_tags_load_params', NULL ) ), '<br>Network default: ' . cosi_tags_load_params_summary( get_site_option( 'cosi_tags_load_params', NULL ) ) ); ?>
 				</td>
 			</tr>
 		</table>
@@ -295,6 +416,12 @@ function cosi_tags_settings_page_locked() {
 		<th scope="row">Defer loading</th>
 		<td><?php echo get_site_option( 'cosi_tags_defer', FALSE ) ? 'On' : 'Off'; ?></td>
 	</tr>
+	<?php if ( get_site_option( 'cosi_tags_defer', FALSE ) ) : ?>
+	<tr>
+		<th scope="row">Load on arrival</th>
+		<td><?php echo cosi_tags_load_params_summary( get_site_option( 'cosi_tags_load_params', NULL ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- cosi_tags_load_params_summary() escapes the list. ?></td>
+	</tr>
+	<?php endif; ?>
 </table>
 
 </div>
