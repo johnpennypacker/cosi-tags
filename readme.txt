@@ -116,7 +116,7 @@ No. Tag Manager is loaded on the front end of the website only.
 
 == Changelog ==
 
-= 1.1 =
+= 1.1.0 =
 * For visitors who interacted on an earlier page, deferred loading now loads GTM as soon as the page has loaded, without waiting for an interaction. On phones and tablets this keeps GTM's start-up work away from the visitor's taps.
 * Deferred loading now records campaign and ad visits: pages whose address includes a campaign tag or ad click ID (`utm_*`, `gclid`, `fbclid` and others) load GTM as soon as the page has loaded, even if the visitor leaves without interacting.
 * New "Load on arrival" setting allows admins to edit the list of URL query string parameters. It appears when "Defer loading" is checked.
